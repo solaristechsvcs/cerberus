@@ -1,3 +1,4 @@
+import { formatMessage } from "../services/messageTemplates";
 import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChannelType, EmbedBuilder, Guild, ModalBuilder, ModalSubmitInteraction, OverwriteType, PermissionFlagsBits, TextInputBuilder, TextInputStyle } from "discord.js";
 import { SuggestionSettings } from "../database/models/SuggestionSettings";
 import { SuggestionPanel } from "../database/models/SuggestionPanel";
@@ -38,7 +39,7 @@ export async function publishSuggestionPanel(guild:Guild,title:string,descriptio
  const panel=await SuggestionPanel.create({guildId:guild.id,title,description,buttonLabel});
  let message;
  try{
-  message=await channel.send({embeds:[new EmbedBuilder().setTitle(title).setDescription(description).setColor(0x8f315c)],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("suggestion:open:"+panel.id).setLabel(buttonLabel).setStyle(ButtonStyle.Primary))],allowedMentions:{parse:[]}});
+  message=await channel.send({embeds:[new EmbedBuilder().setTitle(formatMessage(title,{guild},256)).setDescription(formatMessage(description,{guild})).setColor(0x8f315c)],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("suggestion:open:"+panel.id).setLabel(buttonLabel).setStyle(ButtonStyle.Primary))],allowedMentions:{parse:[]}});
   await panel.update({channelId:channel.id,messageId:message.id});
   return {panel,url:message.url};
  }catch(error){if(message)await message.delete().catch(()=>null);await panel.destroy();throw error}
