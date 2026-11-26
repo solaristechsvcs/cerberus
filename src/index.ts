@@ -76,6 +76,7 @@ async function registerCommands(): Promise<void> {
 
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
+  console.log("Cerberus is ready");
   pollExpiry=startPollExpiry(client);
   liveNotifications=startLiveNotifications(client);
   for(const guild of readyClient.guilds.cache.values())await primeInviteCache(guild).catch(()=>null);
