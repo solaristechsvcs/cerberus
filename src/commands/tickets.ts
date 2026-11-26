@@ -1,3 +1,4 @@
+import { formatMessage } from "../services/messageTemplates";
 import crypto from "node:crypto";
 import { config } from "../config";
 import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChannelType, ChatInputCommandInteraction, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
@@ -29,7 +30,7 @@ async function ticketLog(guild:any,title:string,description:string){
 export async function publishTicketPanel(guild:any,panel:TicketPanel,channelId:string){
  const channel=await guild.channels.fetch(channelId);
  if(!channel?.isTextBased()||!("send" in channel))throw new Error("Panel channel is not text based.");
- const embed=new EmbedBuilder().setTitle(panel.title).setDescription(panel.description).setColor(0x8f315c);
+ const embed=new EmbedBuilder().setTitle(formatMessage(panel.title,{guild},256)).setDescription(formatMessage(panel.description,{guild})).setColor(0x8f315c);
  const guildIcon=guild.iconURL({size:256});
  if(guildIcon)embed.setThumbnail(guildIcon);
  const msg=await channel.send({embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("ticket:open:"+panel.id).setLabel(panel.buttonLabel).setStyle(ButtonStyle.Primary).setEmoji("🎫"))]});
