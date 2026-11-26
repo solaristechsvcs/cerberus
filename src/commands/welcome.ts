@@ -1,3 +1,4 @@
+import { formatMessage } from "../services/messageTemplates";
 import { ChannelType, ChatInputCommandInteraction, EmbedBuilder, GuildMember, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { WelcomeSettings } from "../database/models/WelcomeSettings";
 
@@ -12,15 +13,13 @@ export const welcomeCommands=[new SlashCommandBuilder().setName("welcome").setDe
  .addSubcommand(s=>s.setName("test").setDescription("Preview the welcome embed in the configured channel."))
 ];
 
-function format(text:string,member:GuildMember){
- return text.replaceAll("{user}","<@"+member.id+">").replaceAll("{username}",member.user.username).replaceAll("{server}",member.guild.name).replaceAll("{memberCount}",String(member.guild.memberCount));
-}
+
 export async function sendWelcome(member:GuildMember){
  const settings=await WelcomeSettings.findByPk(member.guild.id);
  if(!settings?.enabled||!settings.channelId)return null;
  const channel=await member.guild.channels.fetch(settings.channelId).catch(()=>null);
  if(!channel?.isTextBased()||!("send" in channel))throw new Error("Configured welcome channel is unavailable.");
- const embed=new EmbedBuilder().setTitle(format(settings.title,member)).setDescription(format(settings.message,member)).setColor(0x8f315c).setThumbnail(member.user.displayAvatarURL({size:256})).setFooter({text:"Welcome to "+member.guild.name}).setTimestamp();
+ const embed=new EmbedBuilder().setTitle(formatMessage(settings.title,{guild:member.guild,user:member.user},256)).setDescription(formatMessage(settings.message,{guild:member.guild,user:member.user},4096)).setColor(0x8f315c).setThumbnail(member.user.displayAvatarURL({size:256})).setFooter({text:"Welcome to "+member.guild.name}).setTimestamp();
  const icon=member.guild.iconURL({size:256});if(icon)embed.setAuthor({name:member.guild.name,iconURL:icon});
  return channel.send({content:"<@"+member.id+">",embeds:[embed],allowedMentions:{users:[member.id]}});
 }
