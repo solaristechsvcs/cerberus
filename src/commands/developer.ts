@@ -1,3 +1,4 @@
+import { formatMessage } from "../services/messageTemplates";
 import { ChatInputCommandInteraction, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { config } from "../config";
 
@@ -29,7 +30,7 @@ export async function sendGlobalAnnouncement(client:any,message:string):Promise<
  }
  let delivered=0,failed=0;
  for(const recipient of recipients.values()){
-  const embed=new EmbedBuilder().setTitle("Cerberus Developer Announcement").setDescription(message).addFields({name:"Affected Cerberus Server"+(recipient.guilds.length===1?"":"s"),value:recipient.guilds.join(", ").slice(0,1024)}).setColor(0x8f315c).setFooter({text:"This announcement was sent by the Cerberus development team."}).setTimestamp();
+  const embed=new EmbedBuilder().setTitle("Cerberus Developer Announcement").setDescription(formatMessage(message,{user:recipient.user,serverNames:recipient.guilds})).addFields({name:"Affected Cerberus Server"+(recipient.guilds.length===1?"":"s"),value:recipient.guilds.join(", ").slice(0,1024)}).setColor(0x8f315c).setFooter({text:"This announcement was sent by the Cerberus development team."}).setTimestamp();
   try{await recipient.user.send({embeds:[embed]});delivered++;}catch{failed++;}
  }
  return {servers:client.guilds.cache.size,adminUsers:recipients.size,delivered,failed,guildFailures};
