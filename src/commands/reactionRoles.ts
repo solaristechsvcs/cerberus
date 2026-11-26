@@ -1,3 +1,4 @@
+import { formatMessage } from "../services/messageTemplates";
 import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChatInputCommandInteraction, EmbedBuilder, Guild, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { ReactionRole } from "../database/models/ReactionRole";
 
@@ -120,7 +121,7 @@ async function updatePanel(guild: Guild,messageId:string){
   const rows=await ReactionRole.findAll({where:{guildId:guild.id,messageId},order:[["id","ASC"]]});if(!rows.length)return;
   const channel=await guild.channels.fetch(rows[0].channelId).catch(()=>null);if(!channel?.isTextBased()||!("messages" in channel))return;
   const message=await channel.messages.fetch(messageId).catch(()=>null);if(!message)return;
-  await message.edit({embeds:[new EmbedBuilder().setTitle(rows[0].panelTitle||"Choose Your Roles").setDescription(rows[0].panelDescription||"Use the buttons below to add or remove roles.").setColor(0x8f315c)],components:panelComponents(rows)});
+  await message.edit({embeds:[new EmbedBuilder().setTitle(formatMessage(rows[0].panelTitle||"Choose Your Roles",{guild},256)).setDescription(formatMessage(rows[0].panelDescription||"Use the buttons below to add or remove roles.",{guild})).setColor(0x8f315c)],components:panelComponents(rows)});
 }
 export async function publishReactionRolePanel(guild:Guild,channelId:string,title:string,description:string,buttons:{roleId:string,label:string,emoji?:string}[]){
   if(!buttons.length||buttons.length>25)throw new Error("A panel needs 1 to 25 role buttons.");
@@ -133,7 +134,7 @@ export async function publishReactionRolePanel(guild:Guild,channelId:string,titl
     catch(e){throw new Error("Button "+(index+1)+": "+(e instanceof Error?e.message:String(e)))}
   }
   for(const item of buttons){const role=await guild.roles.fetch(item.roleId).catch(()=>null);if(!role||role.managed||role.position>=me.roles.highest.position)throw new Error("Cerberus must be above every selected role.");}
-  const message=await channel.send({embeds:[new EmbedBuilder().setTitle(title.slice(0,256)).setDescription(description.slice(0,4000)).setColor(0x8f315c)]});
+  const message=await channel.send({embeds:[new EmbedBuilder().setTitle(formatMessage(title,{guild},256)).setDescription(formatMessage(description,{guild})).setColor(0x8f315c)]});
   try {
   const rows: ReactionRole[]=[];
   for(const b of buttons)rows.push(await ReactionRole.create({guildId:guild.id,channelId,messageId:message.id,roleId:b.roleId,label:b.label.slice(0,80),emoji:(b.emoji||"").trim(),panelTitle:title.slice(0,256),panelDescription:description.slice(0,4000)}));
