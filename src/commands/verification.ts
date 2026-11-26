@@ -1,3 +1,4 @@
+import { formatMessage } from "../services/messageTemplates";
 import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChannelType, ChatInputCommandInteraction, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { VerificationSettings } from "../database/models/VerificationSettings";
 import { VerificationPanel } from "../database/models/VerificationPanel";
@@ -15,7 +16,7 @@ export const verificationCommands=[new SlashCommandBuilder().setName("verify").s
 export async function publishVerificationPanel(guild:any,panel:VerificationPanel,channelId:string){
  const channel=await guild.channels.fetch(channelId);
  if(!channel?.isTextBased()||!("send" in channel))throw new Error("Panel channel is not text based.");
- const embed=new EmbedBuilder().setTitle(panel.title).setDescription(panel.description).setColor(0x8f315c);
+ const embed=new EmbedBuilder().setTitle(formatMessage(panel.title,{guild},256)).setDescription(formatMessage(panel.description,{guild})).setColor(0x8f315c);
  const icon=guild.iconURL({size:256});if(icon)embed.setThumbnail(icon);
  const msg=await channel.send({embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("verify:panel:"+panel.id).setLabel(panel.buttonLabel).setStyle(ButtonStyle.Success).setEmoji("✅"))]});
  panel.channelId=channel.id;panel.messageId=msg.id;await panel.save();return msg;
