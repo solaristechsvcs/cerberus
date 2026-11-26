@@ -1,3 +1,4 @@
+import { formatMessage } from "../services/messageTemplates";
 import { ChannelType, ChatInputCommandInteraction, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { AnnouncementSettings } from "../database/models/AnnouncementSettings";
 
@@ -14,9 +15,11 @@ export async function sendServerAnnouncement(guild:any,message:string,authorId:s
  if(!settings?.channelId)throw new Error("Announcement channel is not configured.");
  const channel=await guild.channels.fetch(settings.channelId).catch(()=>null);
  if(!channel?.isTextBased()||!("send" in channel))throw new Error("Configured announcement channel is unavailable.");
- const embed=new EmbedBuilder().setTitle(title).setDescription(message).setColor(0x8f315c).setFooter({text:"Posted by server administration"}).setTimestamp();
+ const author=await guild.members.fetch(authorId).catch(()=>null);
+ const context={guild,user:{id:authorId,username:author?.user.username}};
+ const embed=new EmbedBuilder().setTitle(formatMessage(title,context,256)).setDescription(formatMessage(message,context)).setColor(0x8f315c).setFooter({text:"Posted by server administration"}).setTimestamp();
  const icon=guild.iconURL({size:256});if(icon)embed.setThumbnail(icon);
- const sent=await channel.send({embeds:[embed]});
+ const sent=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});
  if(channel.type===ChannelType.GuildAnnouncement&&"crosspost" in sent)await sent.crosspost().catch(()=>null);
  return sent;
 }
