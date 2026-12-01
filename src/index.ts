@@ -1,3 +1,4 @@
+import { handleEmbedCommand } from "./commands/embed";
 import { startAutoLockdownRecovery } from "./services/autoRaidLockdown";
 import { Client, Events, GatewayIntentBits, Partials, REST, Routes } from "discord.js";
 import { config } from "./config";
@@ -135,7 +136,8 @@ client.on(Events.InteractionCreate, async interaction => {
     if (interaction.isButton() && interaction.customId.startsWith("developer-dm:")) { await handleDeveloperDmButton(interaction); return; }
     if (interaction.isModalSubmit() && interaction.customId === "developer-dm:close-modal") { await handleDeveloperDmModal(interaction); return; }
     if (!interaction.isChatInputCommand()) return;
-    if (["note", "notes", "delnote"].includes(interaction.commandName)) await handleNoteCommand(interaction);
+    if (interaction.commandName === "embed") await handleEmbedCommand(interaction);
+    else if (["note", "notes", "delnote"].includes(interaction.commandName)) await handleNoteCommand(interaction);
     else if (interaction.commandName === "codes") await handleCodeCommand(interaction);
     else if (interaction.commandName === "ticket") await handleTicketCommand(interaction);
     else if (interaction.commandName === "gannounce") await handleDeveloperCommand(interaction);
