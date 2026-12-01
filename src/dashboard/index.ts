@@ -526,10 +526,17 @@ export function startDashboard(client: Client): void {
   if (!config.dashboard.clientSecret || config.dashboard.clientSecret === "CHANGE_ME") { console.warn("Dashboard disabled: set dashboard.clientSecret in config.js."); return; }
   const app = express();
   app.use(express.json());
+  const solarisAvailable = solarisIdEnabled();
+  if (!solarisAvailable) {
+    console.warn("Solaris ID unavailable: check dashboard.solarisId.clientId, dashboard.solarisId.clientSecret, and HTTPS dashboard and issuer URLs in config.js.");
+  }
   app.get("/login", (req, res, next) => {
-    if (!solarisIdEnabled() || req.query.provider === "discord") return next();
+    if (req.query.provider === "discord") return next();
     res.setHeader("Cache-Control", "no-store");
-    res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cerberus • Admin Login</title>${sharedStyle}</head><body><main class="wrap"><section class="card"><h1>Admin Login</h1><p><a href="/login?provider=discord">Continue with Discord</a></p><p><a href="/oauth/solaris-id/login">Continue with Solaris ID</a></p></section></main></body></html>`);
+    const solarisOption = solarisAvailable
+      ? '<a href="/oauth/solaris-id/login">Continue with Solaris ID</a>'
+      : '<span aria-disabled="true">Solaris ID is unavailable. Ask the bot host administrator to check its configuration.</span>';
+    res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cerberus • Admin Login</title>${sharedStyle}</head><body><main class="wrap"><section class="card"><h1>Admin Login</h1><p><a href="/login?provider=discord">Continue with Discord</a></p><p>${solarisOption}</p></section></main></body></html>`);
   });
   const issueSession = registerAuth(app, { publicUrl: config.dashboard.publicUrl, clientId: config.discord.clientId, trustProxy: config.dashboard.trustProxy }, authStore, async (code, callback) => {
     const token = await discordToken(code, callback);
