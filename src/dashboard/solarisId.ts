@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { Express, Request, Response } from "express";
 import { Client, PermissionFlagsBits } from "discord.js";
-import { DataTypes, Model } from "sequelize";
+import { DataTypes, Model, UniqueConstraintError } from "sequelize";
 import { config } from "../config";
 import { sequelize } from "../database";
 import { AuthStore, cookieValue, DashboardSession } from "./auth";
@@ -107,11 +107,12 @@ export function registerSolarisId(app: Express, client: Client, store: AuthStore
       const identity = digest(base + "\n" + claims.sub);
       if (link && current) {
         try { await SolarisLink.create({ identity, discordId: current.userId }); }
-        catch {
+        catch (error) {
+          if (!(error instanceof UniqueConstraintError)) throw error;
           const existing = await SolarisLink.findByPk(identity);
           if (existing?.discordId !== current.userId) return res.status(409).send("A Solaris ID or Discord account is already linked.");
         }
-        return res.redirect("/dashboard/overview");
+        return res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solaris ID linked • Cerberus</title><style>body{color-scheme:dark;background:#160a16;color:#f7eef5;font:1rem system-ui;margin:0}main{max-width:38rem;margin:12vh auto;padding:24px}a{color:#f0b4df}</style></head><body><main><h1>Solaris ID linked</h1><p>You can now sign in to Cerberus with Solaris ID or Discord.</p><a href="/dashboard/overview">Continue to dashboard</a></main></body></html>`);
       }
       const account = await SolarisLink.findByPk(identity);
       if (!account) return res.status(403).send("Sign in with Discord first and select Link Solaris ID in the dashboard.");
