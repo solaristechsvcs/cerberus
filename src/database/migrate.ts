@@ -1,3 +1,4 @@
+import "../dashboard/solarisId";
 import { connectDatabase, sequelize } from "./index";
 import "../dashboard/authStore";
 import "./models/Warning";

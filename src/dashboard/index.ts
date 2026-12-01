@@ -1,3 +1,5 @@
+import { registerSolarisId, solarisIdEnabled } from "./solarisId";
+import { publishEmbed } from "../commands/embed";
 import { lockdownStatus, setLockdown, lockdownChannelIds } from "../services/channelLockdown";
 import express, { Request, Response, NextFunction } from "express";
 import { registerSuggestionRoutes } from "./suggestions";
@@ -10,7 +12,7 @@ import { ModerationCase } from "../database/models/ModerationCase";
 import { UserNote } from "../database/models/UserNote";
 import { AntiRaidSettings } from "../database/models/AntiRaidSettings";
 import { stopAntiRaid } from "../commands/antiRaid";
-import { ChannelType, Client } from "discord.js";
+import { ChannelType, Client, PermissionFlagsBits } from "discord.js";
 import { LOG_EVENTS, LOG_EVENT_LABELS } from "../logging/discordLogger";
 import { GuildSettings } from "../database/models/GuildSettings";
 import { TicketSettings } from "../database/models/TicketSettings";
@@ -120,8 +122,8 @@ body{padding-left:244px}
 @media(max-width:800px){body{padding-left:0;padding-top:62px}.dashboard-sidebar{inset:0 0 auto 0;width:100%;height:auto;max-height:100dvh;overflow-y:auto;padding:8px 12px;flex-direction:row;align-items:center;gap:12px;border-right:0;border-bottom:1px solid #352031}.dashboard-sidebar .header-left{flex:1;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.dashboard-sidebar .brand{font-size:17px;padding:4px}.dashboard-sidebar .brand .muted{display:none}.dashboard-sidebar .mobile-menu-toggle{display:inline-flex;min-height:42px}.dashboard-sidebar .navlinks{display:none;order:10;flex-basis:100%;max-height:70dvh;overflow-y:auto}.dashboard-sidebar .navlinks.is-open{display:flex}.dashboard-sidebar .navlinks a{flex:none;text-align:left}.dashboard-sidebar>button{width:auto;margin:0;padding:9px 12px}.page{padding:14px}}
 </style>`;
 
-function dashboardHeader(active: "overview" | "moderation" | "logging" | "notes" | "tickets" | "transcripts" | "general" | "developer" | "devlogs" | "changelogs" | "invites", globalAdmin=false): string {
-  return `<aside class="dashboard-sidebar"><div class="header-left"><a class="brand" href="/dashboard/overview">🐺 Cerberus <span class="muted">Admin Dashboard</span></a><button class="mobile-menu-toggle" type="button" aria-controls="dashboard-navigation" aria-expanded="false" onclick="const nav=document.getElementById(\'dashboard-navigation\');const open=nav.classList.toggle(\'is-open\');this.setAttribute(\'aria-expanded\',String(open))">☰ Navigation</button><nav id="dashboard-navigation" class="navlinks" aria-label="Dashboard sections"><a class="${active === "overview" ? "active" : ""}" href="/dashboard/overview">Overview</a><a class="${active === "general" ? "active" : ""}" href="/dashboard/general-settings">General Settings</a><a class="${active === "moderation" ? "active" : ""}" href="/dashboard">Moderation</a><a class="${active === "notes" ? "active" : ""}" href="/dashboard/notes">Notes</a><a class="${active === "tickets" ? "active" : ""}" href="/dashboard/tickets">Tickets</a><a class="${active === "transcripts" ? "active" : ""}" href="/dashboard/transcripts">Transcripts</a><a class="${active === "logging" ? "active" : ""}" href="/dashboard/logging">Event Logging</a><a class="${active === "changelogs" ? "active" : ""}" href="/dashboard/change-logs">Change Logs</a><a class="${active === "invites" ? "active" : ""}" href="/dashboard/invite-tracking">Invite Tracking</a>${globalAdmin ? `<a class="${active === "developer" ? "active" : ""}" href="/dashboard/developer">Developer</a><a class="${active === "devlogs" ? "active" : ""}" href="/dashboard/dev-logs">Dev Logs</a>` : ""}<a href="/dashboard/select-server" class="server-switch-link">⇄ Change Server</a></nav></div><button onclick="logout()">Logout</button></aside>`;
+function dashboardHeader(active: "overview" | "moderation" | "logging" | "notes" | "tickets" | "transcripts" | "general" | "developer" | "devlogs" | "changelogs" | "invites" | "embed", globalAdmin=false): string {
+  return `<aside class="dashboard-sidebar"><div class="header-left"><a class="brand" href="/dashboard/overview">🐺 Cerberus <span class="muted">Admin Dashboard</span></a><button class="mobile-menu-toggle" type="button" aria-controls="dashboard-navigation" aria-expanded="false" onclick="const nav=document.getElementById(\'dashboard-navigation\');const open=nav.classList.toggle(\'is-open\');this.setAttribute(\'aria-expanded\',String(open))">☰ Navigation</button><nav id="dashboard-navigation" class="navlinks" aria-label="Dashboard sections"><a class="${active === "overview" ? "active" : ""}" href="/dashboard/overview">Overview</a><a class="${active === "general" ? "active" : ""}" href="/dashboard/general-settings">General Settings</a><a class="${active === "moderation" ? "active" : ""}" href="/dashboard">Moderation</a><a class="${active === "notes" ? "active" : ""}" href="/dashboard/notes">Notes</a><a class="${active === "tickets" ? "active" : ""}" href="/dashboard/tickets">Tickets</a><a class="${active === "transcripts" ? "active" : ""}" href="/dashboard/transcripts">Transcripts</a><a class="${active === "logging" ? "active" : ""}" href="/dashboard/logging">Event Logging</a><a class="${active === "changelogs" ? "active" : ""}" href="/dashboard/change-logs">Change Logs</a><a class="${active === "invites" ? "active" : ""}" href="/dashboard/invite-tracking">Invite Tracking</a>${globalAdmin ? `<a class="${active === "developer" ? "active" : ""}" href="/dashboard/developer">Developer</a><a class="${active === "devlogs" ? "active" : ""}" href="/dashboard/dev-logs">Dev Logs</a>` : ""}<a class="${active === "embed" ? "active" : ""}" href="/dashboard/embed">Embed Builder</a><a href="/dashboard/select-server" class="server-switch-link">⇄ Change Server</a></nav></div>${solarisIdEnabled() ? `<form method="post" action="/oauth/solaris-id/link"><button>Link Solaris ID</button></form>` : ""}<button onclick="logout()">Logout</button></aside>`;
 }
 
 function dashboardScript(): string {
@@ -343,6 +345,95 @@ async function loadTranscripts(){const d=await api('/api/guild/'+state.guild+'/t
 loadPage();</script></body></html>`;
 }
 
+function embedPage(globalAdmin: boolean): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cerberus • Embed Builder</title>${sharedStyle}</head>
+<body>${dashboardHeader("embed", globalAdmin)}<main class="wrap"><h1>Embed Builder</h1>
+<form id="embed-form" class="card">
+  <label>Server <select name="guild" required></select></label>
+  <label>Channel <select name="channelId" required></select></label>
+  <label>Title <input name="title" maxlength="256"></label>
+  <label>Description <textarea name="description" maxlength="4000" required></textarea></label>
+  <label>Color <input name="color" type="color" value="#9146ff"></label>
+  <label>Image URL <input name="image" type="url" maxlength="2000"></label>
+  <label>Footer <input name="footer" maxlength="1000"></label>
+  <button type="submit" disabled>Publish embed</button>
+</form>
+<section class="card" aria-label="Embed preview" id="embed-preview" style="margin-top:16px;border-left:4px solid #9146ff">
+  <h2>Preview</h2><strong id="preview-title"></strong><p id="preview-description" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><small id="preview-footer"></small>
+</section><p id="embed-status" role="status"></p></main>
+<script>
+const form = document.getElementById('embed-form');
+const guilds = form.elements.guild, channels = form.elements.channelId;
+const status = document.getElementById('embed-status'), publish = form.querySelector('button');
+const preview = document.getElementById('embed-preview');
+let loading = false, sending = false;
+const togglePublish = () => { publish.disabled = loading || sending || !channels.value; };
+async function logout() {
+  const response = await fetch('/logout', { method: 'POST' });
+  if (response.ok) location.assign('/');
+}
+async function readJson(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Request failed.');
+  return data;
+}
+function updatePreview() {
+  for (const key of ['title', 'description', 'footer']) {
+    document.getElementById('preview-' + key).textContent = form.elements[key].value;
+  }
+  preview.style.borderLeftColor = form.elements.color.value;
+}
+async function loadChannels() {
+  const guildId = guilds.value;
+  channels.replaceChildren();
+  loading = true;
+  togglePublish();
+  status.textContent = '';
+  try {
+    const list = await readJson('/api/guild/' + guildId + '/embed-channels');
+    if (guilds.value !== guildId) return;
+    for (const channel of list) channels.add(new Option('#' + channel.name, channel.id));
+    if (!channels.length) status.textContent = 'No channels where Cerberus can publish embeds.';
+  } catch (error) {
+    if (guilds.value === guildId) status.textContent = error.message;
+  } finally {
+    if (guilds.value === guildId) { loading = false; togglePublish(); }
+  }
+}
+form.addEventListener('input', updatePreview);
+guilds.addEventListener('change', loadChannels);
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (sending || loading || !channels.value) return;
+  sending = true;
+  togglePublish();
+  status.textContent = 'Publishing…';
+  try {
+    const payload = Object.fromEntries(new FormData(form));
+    const result = await readJson('/api/guild/' + guilds.value + '/embed', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const link = document.createElement('a');
+    link.href = result.url;
+    link.textContent = 'View the published embed in Discord';
+    status.replaceChildren(link);
+  } catch (error) { status.textContent = error.message; }
+  finally { sending = false; togglePublish(); }
+});
+(async () => {
+  try {
+    const data = await readJson('/api/guilds');
+    for (const guild of data.guilds) guilds.add(new Option(guild.name, guild.id));
+    const selected = localStorage.getItem('cerberus_selected_guild');
+    if (data.guilds.some(guild => guild.id === selected)) guilds.value = selected;
+    if (guilds.length) await loadChannels();
+    else status.textContent = 'No servers available to manage.';
+  } catch (error) { status.textContent = error.message; }
+})();
+</script></body></html>`;
+}
+
 let dashboardClient: Client;
 
 export function startDashboard(client: Client): void {
@@ -351,18 +442,47 @@ export function startDashboard(client: Client): void {
   if (!config.dashboard.clientSecret || config.dashboard.clientSecret === "CHANGE_ME") { console.warn("Dashboard disabled: set dashboard.clientSecret in config.js."); return; }
   const app = express();
   app.use(express.json());
-  registerAuth(app, { publicUrl: config.dashboard.publicUrl, clientId: config.discord.clientId, trustProxy: config.dashboard.trustProxy }, authStore, async (code, callback) => {
+  const issueSession = registerAuth(app, { publicUrl: config.dashboard.publicUrl, clientId: config.discord.clientId, trustProxy: config.dashboard.trustProxy }, authStore, async (code, callback) => {
     const token = await discordToken(code, callback);
     const user = await discordGet<{id:string;username:string}>("/users/@me", token.access_token);
     const guilds = await discordGet<DiscordGuild[]>("/users/@me/guilds", token.access_token);
     return { userId: user.id, username: user.username, guilds: guilds.filter(g => g.owner || (BigInt(g.permissions) & ADMIN) === ADMIN) };
   });
+  registerSolarisId(app, client, authStore, issueSession);
   registerSuggestionRoutes(app,client,requireGuildAdmin);
   registerPollRoutes(app,client,requireGuildAdmin,req=>session(req)!.userId);
   registerLiveNotificationRoutes(app,client,requireGuildAdmin);
-  app.get("/", (req,res) => { if (!session(req)) { res.type("html").send(landingPage); return; } res.redirect("/dashboard"); });
+  app.get("/", (req,res) => { if (!session(req)) { res.type("html").send(solarisIdEnabled() ? landingPage.replace('</header>', '<a class="login" href="/oauth/solaris-id/login">Continue with Solaris ID</a></header>') : landingPage); return; } res.redirect("/dashboard"); });
   app.get("/dashboard/select-server", (req,res) => { if (!session(req)) return res.redirect("/login"); res.type("html").send(serverSelectionPage()); });
   app.get("/dashboard/overview", (req,res) => { if (!session(req)) return res.redirect("/login"); res.type("html").send(overviewPage()); });
+  app.get("/dashboard/embed", (req, res) => {
+    const current = session(req);
+    if (!current) return res.redirect("/login");
+    res.type("html").send(embedPage(isGlobalAdmin(current.userId)));
+  });
+  app.get("/api/guild/:guildId/embed-channels", requireGuildAdmin, async (req, res) => {
+    const guild = client.guilds.cache.get(String(req.params.guildId))!;
+    const [channels, bot] = await Promise.all([guild.channels.fetch(), guild.members.fetchMe()]);
+    res.json([...channels.values()].flatMap(channel =>
+      channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement) &&
+      channel.permissionsFor(bot).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])
+        ? [{ id: channel.id, name: channel.name }] : []));
+  });
+  app.post("/api/guild/:guildId/embed", requireGuildAdmin, async (req, res) => {
+    if (!req.is("application/json")) return res.sendStatus(415);
+    try {
+      const guild = client.guilds.cache.get(String(req.params.guildId))!;
+      const current = session(req)!;
+      if (!isGlobalAdmin(current.userId)) {
+        const member = await guild.members.fetch({ user: current.userId, force: true }).catch(() => null);
+        if (!member?.permissions.has(PermissionFlagsBits.Administrator)) return res.status(403).json({ error: "Administrator access required." });
+      }
+      const message = await publishEmbed(guild, String(req.body?.channelId ?? ""), req.body ?? {});
+      res.json({ url: message.url });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Could not publish embed." });
+    }
+  });
   app.get("/dashboard", (req,res) => { if (!session(req)) return res.redirect("/login"); res.type("html").send(moderationPage()); });
   app.get("/dashboard/logging", (req,res) => { if (!session(req)) return res.redirect("/login"); res.type("html").send(loggingPage()); });
   app.get("/dashboard/notes", (req,res) => { if (!session(req)) return res.redirect("/login"); res.type("html").send(notesPage()); });

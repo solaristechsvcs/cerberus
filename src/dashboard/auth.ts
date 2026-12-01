@@ -16,7 +16,7 @@ export function cookieValue(req: Request, name: string): string | null {
 const hash = (id: string) => crypto.createHash("sha256").update(id).digest("hex");
 export function registerAuth(app: express.Express, options: {
   publicUrl: string; clientId: string; trustProxy?: string | string[] | number | false;
-}, store: AuthStore, authenticate: (code: string, callback: string) => Promise<Omit<DashboardSession, "expiresAt">>): void {
+}, store: AuthStore, authenticate: (code: string, callback: string) => Promise<Omit<DashboardSession, "expiresAt">>) {
   const publicUrl = new URL(options.publicUrl);
   if (!["http:", "https:"].includes(publicUrl.protocol) || publicUrl.username || publicUrl.password || publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash) {
     throw new Error("dashboard.publicUrl must be an HTTP(S) origin with no path, credentials, query or fragment.");
@@ -34,6 +34,15 @@ export function registerAuth(app: express.Express, options: {
     if (id && /^[a-f0-9]{64}$/.test(id)) res.locals.dashboardSession = await store.getSession(hash(id));
     next();
   });
+  async function issueSession(req: Request, res: Response, user: Omit<DashboardSession, "expiresAt">) {
+    const id = crypto.randomBytes(32).toString("hex");
+    const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+    await store.put(hash(id), "session", { ...user, expiresAt }, expiresAt);
+    const old = cookieValue(req, "cerberus_session");
+    if (old) await store.remove(hash(old));
+    res.cookie("cerberus_session", id, { ...cookie, maxAge: 8 * 60 * 60 * 1000 });
+    res.redirect("/dashboard/select-server");
+  }
   app.get("/login", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     // Set host-only cookies only on the same origin used by Discord's callback.
@@ -58,13 +67,7 @@ export function registerAuth(app: express.Express, options: {
     if (typeof req.query.code !== "string" || !req.query.code || req.query.error) return res.status(400).send("Discord login was cancelled or invalid. Please sign in again.");
     try {
       const user = await authenticate(req.query.code, callback);
-      const id = crypto.randomBytes(32).toString("hex");
-      const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
-      await store.put(hash(id), "session", { ...user, expiresAt }, expiresAt);
-      const old = cookieValue(req, "cerberus_session");
-      if (old) await store.remove(hash(old));
-      res.cookie("cerberus_session", id, { ...cookie, maxAge: 8 * 60 * 60 * 1000 });
-      res.redirect("/dashboard/select-server");
+      await issueSession(req, res, user);
     } catch { res.status(500).send("Discord login failed. Please sign in again."); }
   });
   app.post("/logout", async (req, res) => {
@@ -76,4 +79,5 @@ export function registerAuth(app: express.Express, options: {
   app.use((_error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     res.status(503).send("Dashboard authentication is temporarily unavailable. Please try again later.");
   });
+  return issueSession;
 }
