@@ -346,69 +346,147 @@ loadPage();</script></body></html>`;
 }
 
 function embedPage(globalAdmin: boolean): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cerberus • Embed Builder</title>${sharedStyle}</head>
-<body>${dashboardHeader("embed", globalAdmin)}<main class="wrap"><h1>Embed Builder</h1>
-<form id="embed-form" class="card">
-  <label>Server <select name="guild" required></select></label>
-  <label>Channel <select name="channelId" required></select></label>
-  <label>Title <input name="title" maxlength="256"></label>
-  <label>Description <textarea name="description" maxlength="4000" required></textarea></label>
-  <label>Color <input name="color" type="color" value="#9146ff"></label>
-  <label>Image URL <input name="image" type="url" maxlength="2000"></label>
-  <label>Footer <input name="footer" maxlength="1000"></label>
-  <button type="submit" disabled>Publish embed</button>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cerberus • Embed Builder</title>${sharedStyle}
+<style>
+.embed-workspace{max-width:1120px}
+.embed-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+.embed-layout h2{font-size:1rem;margin:0 0 12px}
+.embed-fields{display:grid;gap:14px}
+.embed-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.embed-fields label{display:grid;gap:6px;min-width:0}
+.embed-fields :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;margin:0}
+.embed-fields input[type=color]{height:44px;padding:5px;cursor:pointer}
+.embed-fields textarea{min-height:132px;resize:vertical}
+.embed-fields details{border-top:1px solid #53364f;padding-top:14px}
+.embed-fields summary{cursor:pointer}
+.embed-fields details .embed-fields{margin-top:12px}
+.embed-label{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.embed-count{color:#c6b3c4;font-size:.8rem;font-variant-numeric:tabular-nums}
+.embed-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.embed-actions p{margin:0;overflow-wrap:anywhere}
+.embed-actions a{text-decoration:underline}
+.embed-preview-pane{position:sticky;top:16px;min-width:0}
+.discord-embed{padding:14px 16px;border-left:4px solid #9146ff;border-radius:5px;background:#232428;color:#f2f3f5;overflow-wrap:anywhere}
+.discord-embed p{margin:7px 0;white-space:pre-wrap}
+.discord-embed img{display:block;max-width:100%;max-height:320px;margin-top:10px;border-radius:4px}
+.discord-embed img[hidden]{display:none}
+.discord-embed small{display:block;margin-top:9px;color:#c5c7cd}
+.discord-embed small[hidden]{display:none}
+@media(max-width:850px){.embed-layout{grid-template-columns:minmax(0,1fr)}.embed-preview-pane{position:static}}
+@media(max-width:480px){.embed-row{grid-template-columns:minmax(0,1fr)}}
+</style></head>
+<body>${dashboardHeader("embed", globalAdmin)}<main class="wrap embed-workspace"><h1>Embed Builder</h1>
+<div class="embed-layout">
+<form id="embed-form" class="card embed-fields">
+  <section><h2>Destination</h2><div class="embed-row">
+    <label>Server <select name="guild" required disabled><option value="">Loading servers…</option></select></label>
+    <label>Channel <select name="channelId" required disabled><option value="">Select a server first</option></select></label>
+  </div></section>
+  <section class="embed-fields"><div><h2>Message</h2>
+    <label>Title <input name="title" maxlength="256" placeholder="Optional title"></label></div>
+    <label><span class="embed-label">Description <span id="embed-count" class="embed-count">0 / 4000</span></span>
+      <textarea name="description" maxlength="4000" placeholder="Write your message" aria-describedby="embed-count" required></textarea></label>
+  </section>
+  <details><summary>Appearance and media</summary><div class="embed-fields">
+    <div class="embed-row">
+      <label>Accent color <input name="color" type="color" value="#9146ff"></label>
+      <label>Image URL <input name="image" type="url" maxlength="2000" placeholder="https://example.com/image.png"></label>
+    </div>
+    <label>Footer <input name="footer" maxlength="1000" placeholder="Optional footer"></label>
+  </div></details>
+  <div class="embed-actions"><button type="submit" disabled>Publish embed</button><p id="embed-status" role="status" aria-live="polite"></p></div>
 </form>
-<section class="card" aria-label="Embed preview" id="embed-preview" style="margin-top:16px;border-left:4px solid #9146ff">
-  <h2>Preview</h2><strong id="preview-title"></strong><p id="preview-description" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><small id="preview-footer"></small>
-</section><p id="embed-status" role="status"></p></main>
+<aside class="card embed-preview-pane" aria-label="Embed preview">
+  <h2>Live preview</h2>
+  <div id="embed-preview" class="discord-embed">
+    <strong id="preview-title" hidden></strong>
+    <p id="preview-description" class="muted">Your message preview will appear here.</p>
+    <img id="preview-image" alt="Embed image preview" referrerpolicy="no-referrer" hidden>
+    <small id="preview-footer" hidden></small>
+  </div>
+</aside>
+</div></main>
 <script>
 const form = document.getElementById('embed-form');
 const guilds = form.elements.guild, channels = form.elements.channelId;
-const status = document.getElementById('embed-status'), publish = form.querySelector('button');
+const feedback = document.getElementById('embed-status'), publish = form.querySelector('button');
 const preview = document.getElementById('embed-preview');
-let loading = false, sending = false;
-const togglePublish = () => { publish.disabled = loading || sending || !channels.value; };
+const description = form.elements.description;
+const image = document.getElementById('preview-image');
+const imageField = form.elements.image;
+let loading = false, sending = false, channelRequest = 0;
+const togglePublish = () => { publish.disabled = loading || sending || !channels.value || !description.value.trim(); };
+const placeholder = label => new Option(label, '');
+image.addEventListener('load', () => { image.hidden = false; });
+image.addEventListener('error', () => { image.hidden = true; });
+function updateImage() {
+  const value = imageField.value.trim();
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (url?.protocol === 'https:' && !url.username && !url.password && url.href === image.src) return;
+  image.hidden = true;
+  if (url?.protocol === 'https:' && !url.username && !url.password) image.src = url.href;
+  else image.removeAttribute('src');
+}
 async function logout() {
   const response = await fetch('/logout', { method: 'POST' });
   if (response.ok) location.assign('/');
 }
 async function readJson(path, options) {
   const response = await fetch(path, options);
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Request failed.');
   return data;
 }
 function updatePreview() {
-  for (const key of ['title', 'description', 'footer']) {
-    document.getElementById('preview-' + key).textContent = form.elements[key].value;
+  for (const key of ['title', 'footer']) {
+    const field = document.getElementById('preview-' + key);
+    field.textContent = form.elements[key].value.trim();
+    field.hidden = !field.textContent;
   }
+  const body = document.getElementById('preview-description');
+  body.textContent = description.value.trim() || 'Your message preview will appear here.';
+  body.classList.toggle('muted', !description.value.trim());
+  document.getElementById('embed-count').textContent = description.value.length + ' / 4000';
   preview.style.borderLeftColor = form.elements.color.value;
+  togglePublish();
 }
 async function loadChannels() {
   const guildId = guilds.value;
-  channels.replaceChildren();
+  const request = ++channelRequest;
+  channels.replaceChildren(placeholder('Loading channels…'));
+  channels.disabled = true;
   loading = true;
   togglePublish();
-  status.textContent = '';
+  feedback.textContent = '';
   try {
     const list = await readJson('/api/guild/' + guildId + '/embed-channels');
-    if (guilds.value !== guildId) return;
-    for (const channel of list) channels.add(new Option('#' + channel.name, channel.id));
-    if (!channels.length) status.textContent = 'No channels where Cerberus can publish embeds.';
+    if (request !== channelRequest) return;
+    channels.replaceChildren(placeholder(list.length ? 'Choose a channel' : 'No available channels'));
+    for (const channel of list.sort((a, b) => a.name.localeCompare(b.name))) {
+      channels.add(new Option('#' + channel.name, channel.id));
+    }
+    channels.disabled = !list.length;
+    if (!list.length) feedback.textContent = 'Cerberus needs permission to send embeds in a channel.';
   } catch (error) {
-    if (guilds.value === guildId) status.textContent = error.message;
+    if (request === channelRequest) {
+      channels.replaceChildren(placeholder('Could not load channels'));
+      feedback.textContent = error.message;
+    }
   } finally {
-    if (guilds.value === guildId) { loading = false; togglePublish(); }
+    if (request === channelRequest) { loading = false; togglePublish(); }
   }
 }
 form.addEventListener('input', updatePreview);
+channels.addEventListener('change', togglePublish);
+imageField.addEventListener('change', updateImage);
 guilds.addEventListener('change', loadChannels);
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (sending || loading || !channels.value) return;
+  if (sending || loading || !channels.value || !description.value.trim()) return;
   sending = true;
+  guilds.disabled = true;
   togglePublish();
-  status.textContent = 'Publishing…';
+  feedback.textContent = 'Publishing…';
   try {
     const payload = Object.fromEntries(new FormData(form));
     const result = await readJson('/api/guild/' + guilds.value + '/embed', {
@@ -417,19 +495,25 @@ form.addEventListener('submit', async event => {
     const link = document.createElement('a');
     link.href = result.url;
     link.textContent = 'View the published embed in Discord';
-    status.replaceChildren(link);
-  } catch (error) { status.textContent = error.message; }
-  finally { sending = false; togglePublish(); }
+    feedback.replaceChildren(link);
+  } catch (error) { feedback.textContent = error.message; }
+  finally { sending = false; guilds.disabled = false; togglePublish(); }
 });
 (async () => {
   try {
     const data = await readJson('/api/guilds');
+    guilds.replaceChildren();
     for (const guild of data.guilds) guilds.add(new Option(guild.name, guild.id));
     const selected = localStorage.getItem('cerberus_selected_guild');
     if (data.guilds.some(guild => guild.id === selected)) guilds.value = selected;
-    if (guilds.length) await loadChannels();
-    else status.textContent = 'No servers available to manage.';
-  } catch (error) { status.textContent = error.message; }
+    if (guilds.length) {
+      guilds.disabled = false;
+      await loadChannels();
+    } else {
+      guilds.add(placeholder('No available servers'));
+      feedback.textContent = 'No servers available to manage.';
+    }
+  } catch (error) { feedback.textContent = error.message; }
 })();
 </script></body></html>`;
 }
