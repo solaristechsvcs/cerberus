@@ -8,11 +8,25 @@ import { AuthStore, cookieValue, DashboardSession } from "./auth";
 
 class SolarisLink extends Model {
   declare discordId: string;
+  declare accountName: string | null;
 }
 SolarisLink.init({
   identity: { type: DataTypes.STRING(64), primaryKey: true },
-  discordId: { type: DataTypes.STRING(20), allowNull: false, unique: true }
+  discordId: { type: DataTypes.STRING(20), allowNull: false, unique: true },
+  accountName: { type: DataTypes.STRING(255), allowNull: true }
 }, { sequelize, tableName: "dashboard_solaris_links", timestamps: false });
+
+export async function migrateSolarisLinkAccountName() {
+  const query = sequelize.getQueryInterface();
+  const columns = await query.describeTable("dashboard_solaris_links");
+  if (!columns.accountName) {
+    try {
+      await query.addColumn("dashboard_solaris_links", "accountName", { type: DataTypes.STRING(255), allowNull: true });
+    } catch (error) {
+      if (!(await query.describeTable("dashboard_solaris_links")).accountName) throw error;
+    }
+  }
+}
 
 const digest = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
 const random = () => crypto.randomBytes(32).toString("hex");
@@ -49,7 +63,7 @@ export function registerSolarisId(app: Express, client: Client, store: AuthStore
     res.setHeader("Cache-Control", "no-store");
     res.cookie(cookieName, [state, verifier, link ? "link" : "login"].join("."), { ...cookie, maxAge: lifetime });
     const query = new URLSearchParams({
-      client_id: settings!.clientId, redirect_uri: callback, response_type: "code", scope: "openid", state,
+      client_id: settings!.clientId, redirect_uri: callback, response_type: "code", scope: "openid profile", state,
       nonce: state, code_challenge_method: "S256",
       code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url"),
       ...(link ? { prompt: "login" } : {})
@@ -57,6 +71,13 @@ export function registerSolarisId(app: Express, client: Client, store: AuthStore
     res.redirect(endpoints + "/auth?" + query);
   }
 
+  app.get("/api/account/solaris-id", async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const current = res.locals.dashboardSession as DashboardSession | undefined;
+    if (!current) return res.sendStatus(401);
+    const account = await SolarisLink.findOne({ where: { discordId: current.userId } });
+    res.json({ linked: Boolean(account), accountName: account?.accountName ?? null });
+  });
   app.get("/oauth/solaris-id/login", (req, res) => begin(req, res, false));
   app.post("/oauth/solaris-id/link", (req, res) => {
     if (req.get("origin") !== origin || !res.locals.dashboardSession) return res.sendStatus(403);
@@ -105,17 +126,22 @@ export function registerSolarisId(app: Express, client: Client, store: AuthStore
           (claims.nbf !== undefined && (typeof claims.nbf !== "number" || claims.nbf > now))) throw new Error();
 
       const identity = digest(base + "\n" + claims.sub);
+      const accountName = typeof claims.preferred_username === "string"
+        ? Array.from(claims.preferred_username.trim()).slice(0, 255).join("") || null
+        : null;
       if (link && current) {
-        try { await SolarisLink.create({ identity, discordId: current.userId }); }
+        try { await SolarisLink.create({ identity, discordId: current.userId, accountName }); }
         catch (error) {
           if (!(error instanceof UniqueConstraintError)) throw error;
           const existing = await SolarisLink.findByPk(identity);
-          if (existing?.discordId !== current.userId) return res.status(409).send("A Solaris ID or Discord account is already linked.");
+          if (!existing || existing.discordId !== current.userId) return res.status(409).send("A Solaris ID or Discord account is already linked.");
+          if (accountName && existing.accountName !== accountName) await existing.update({ accountName });
         }
         return res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solaris ID linked • Cerberus</title><style>body{color-scheme:dark;background:#160a16;color:#f7eef5;font:1rem system-ui;margin:0}main{max-width:38rem;margin:12vh auto;padding:24px}a{color:#f0b4df}</style></head><body><main><h1>Solaris ID linked</h1><p>You can now sign in to Cerberus with Solaris ID or Discord.</p><a href="/dashboard/overview">Continue to dashboard</a></main></body></html>`);
       }
       const account = await SolarisLink.findByPk(identity);
       if (!account) return res.status(403).send("Sign in with Discord first and select Link Solaris ID in the dashboard.");
+      if (accountName && account.accountName !== accountName) await account.update({ accountName });
       const guilds: DashboardSession["guilds"] = [];
       for (const guild of client.guilds.cache.values()) {
         const member = await guild.members.fetch({ user: account.discordId, force: true }).catch(() => null);

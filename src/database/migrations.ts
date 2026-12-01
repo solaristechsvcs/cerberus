@@ -1,9 +1,11 @@
+import { migrateSolarisLinkAccountName } from "../dashboard/solarisId";
 import { QueryTypes } from "sequelize";
 import crypto from "node:crypto";
 import { sequelize } from "./index";
 
 export async function runDatabaseMigrations(): Promise<void> {
   await sequelize.sync();
+  await migrateSolarisLinkAccountName();
   const antiRaidTable = await sequelize.getQueryInterface().describeTable("anti_raid_settings");
   if (!antiRaidTable.autoLockdown) await sequelize.getQueryInterface().addColumn("anti_raid_settings","autoLockdown",{type:require("sequelize").DataTypes.BOOLEAN,allowNull:false,defaultValue:false});
   if (sequelize.getDialect() === "mysql") {

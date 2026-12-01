@@ -1,4 +1,4 @@
-import "../dashboard/solarisId";
+import { migrateSolarisLinkAccountName } from "../dashboard/solarisId";
 import { connectDatabase, sequelize } from "./index";
 import "../dashboard/authStore";
 import "./models/Warning";
@@ -14,6 +14,7 @@ import "./models/LiveMonitor";
 async function main(): Promise<void> {
   await connectDatabase();
   await sequelize.sync();
+  await migrateSolarisLinkAccountName();
   console.log("Database schema is ready.");
   await sequelize.close();
 }

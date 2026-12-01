@@ -122,8 +122,29 @@ body{padding-left:244px}
 @media(max-width:800px){body{padding-left:0;padding-top:62px}.dashboard-sidebar{inset:0 0 auto 0;width:100%;height:auto;max-height:100dvh;overflow-y:auto;padding:8px 12px;flex-direction:row;align-items:center;gap:12px;border-right:0;border-bottom:1px solid #352031}.dashboard-sidebar .header-left{flex:1;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.dashboard-sidebar .brand{font-size:17px;padding:4px}.dashboard-sidebar .brand .muted{display:none}.dashboard-sidebar .mobile-menu-toggle{display:inline-flex;min-height:42px}.dashboard-sidebar .navlinks{display:none;order:10;flex-basis:100%;max-height:70dvh;overflow-y:auto}.dashboard-sidebar .navlinks.is-open{display:flex}.dashboard-sidebar .navlinks a{flex:none;text-align:left}.dashboard-sidebar>button{width:auto;margin:0;padding:9px 12px}.page{padding:14px}}
 </style>`;
 
+const solarisAccountPanel = `<div id="solaris-account" style="overflow-wrap:anywhere"><form hidden method="post" action="/oauth/solaris-id/link"><button>Link Solaris ID</button></form><span hidden role="status"></span></div><script>
+(async () => {
+  const panel = document.getElementById('solaris-account');
+  const status = panel.querySelector('[role="status"]');
+  try {
+    const response = await fetch('/api/account/solaris-id');
+    if (!response.ok) throw new Error();
+    const account = await response.json();
+    if (account.linked) {
+      status.textContent = account.accountName ? 'Solaris ID linked to ' + account.accountName : 'Solaris ID linked';
+      status.hidden = false;
+    } else {
+      panel.querySelector('form').hidden = false;
+    }
+  } catch {
+    status.textContent = 'Solaris ID link status unavailable';
+    status.hidden = false;
+  }
+})();
+</script>`;
+
 function dashboardHeader(active: "overview" | "moderation" | "logging" | "notes" | "tickets" | "transcripts" | "general" | "developer" | "devlogs" | "changelogs" | "invites" | "embed", globalAdmin=false): string {
-  return `<aside class="dashboard-sidebar"><div class="header-left"><a class="brand" href="/dashboard/overview">🐺 Cerberus <span class="muted">Admin Dashboard</span></a><button class="mobile-menu-toggle" type="button" aria-controls="dashboard-navigation" aria-expanded="false" onclick="const nav=document.getElementById(\'dashboard-navigation\');const open=nav.classList.toggle(\'is-open\');this.setAttribute(\'aria-expanded\',String(open))">☰ Navigation</button><nav id="dashboard-navigation" class="navlinks" aria-label="Dashboard sections"><a class="${active === "overview" ? "active" : ""}" href="/dashboard/overview">Overview</a><a class="${active === "general" ? "active" : ""}" href="/dashboard/general-settings">General Settings</a><a class="${active === "moderation" ? "active" : ""}" href="/dashboard">Moderation</a><a class="${active === "notes" ? "active" : ""}" href="/dashboard/notes">Notes</a><a class="${active === "tickets" ? "active" : ""}" href="/dashboard/tickets">Tickets</a><a class="${active === "transcripts" ? "active" : ""}" href="/dashboard/transcripts">Transcripts</a><a class="${active === "logging" ? "active" : ""}" href="/dashboard/logging">Event Logging</a><a class="${active === "changelogs" ? "active" : ""}" href="/dashboard/change-logs">Change Logs</a><a class="${active === "invites" ? "active" : ""}" href="/dashboard/invite-tracking">Invite Tracking</a>${globalAdmin ? `<a class="${active === "developer" ? "active" : ""}" href="/dashboard/developer">Developer</a><a class="${active === "devlogs" ? "active" : ""}" href="/dashboard/dev-logs">Dev Logs</a>` : ""}<a class="${active === "embed" ? "active" : ""}" href="/dashboard/embed">Embed Builder</a><a href="/dashboard/select-server" class="server-switch-link">⇄ Change Server</a></nav></div>${solarisIdEnabled() ? `<form method="post" action="/oauth/solaris-id/link"><button>Link Solaris ID</button></form>` : ""}<button onclick="logout()">Logout</button></aside>`;
+  return `<aside class="dashboard-sidebar"><div class="header-left"><a class="brand" href="/dashboard/overview">🐺 Cerberus <span class="muted">Admin Dashboard</span></a><button class="mobile-menu-toggle" type="button" aria-controls="dashboard-navigation" aria-expanded="false" onclick="const nav=document.getElementById(\'dashboard-navigation\');const open=nav.classList.toggle(\'is-open\');this.setAttribute(\'aria-expanded\',String(open))">☰ Navigation</button><nav id="dashboard-navigation" class="navlinks" aria-label="Dashboard sections"><a class="${active === "overview" ? "active" : ""}" href="/dashboard/overview">Overview</a><a class="${active === "general" ? "active" : ""}" href="/dashboard/general-settings">General Settings</a><a class="${active === "moderation" ? "active" : ""}" href="/dashboard">Moderation</a><a class="${active === "notes" ? "active" : ""}" href="/dashboard/notes">Notes</a><a class="${active === "tickets" ? "active" : ""}" href="/dashboard/tickets">Tickets</a><a class="${active === "transcripts" ? "active" : ""}" href="/dashboard/transcripts">Transcripts</a><a class="${active === "logging" ? "active" : ""}" href="/dashboard/logging">Event Logging</a><a class="${active === "changelogs" ? "active" : ""}" href="/dashboard/change-logs">Change Logs</a><a class="${active === "invites" ? "active" : ""}" href="/dashboard/invite-tracking">Invite Tracking</a>${globalAdmin ? `<a class="${active === "developer" ? "active" : ""}" href="/dashboard/developer">Developer</a><a class="${active === "devlogs" ? "active" : ""}" href="/dashboard/dev-logs">Dev Logs</a>` : ""}<a class="${active === "embed" ? "active" : ""}" href="/dashboard/embed">Embed Builder</a><a href="/dashboard/select-server" class="server-switch-link">⇄ Change Server</a></nav></div>${solarisIdEnabled() ? solarisAccountPanel : ""}<button onclick="logout()">Logout</button></aside>`;
 }
 
 function dashboardScript(): string {
