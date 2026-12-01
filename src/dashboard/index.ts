@@ -442,6 +442,11 @@ export function startDashboard(client: Client): void {
   if (!config.dashboard.clientSecret || config.dashboard.clientSecret === "CHANGE_ME") { console.warn("Dashboard disabled: set dashboard.clientSecret in config.js."); return; }
   const app = express();
   app.use(express.json());
+  app.get("/login", (req, res, next) => {
+    if (!solarisIdEnabled() || req.query.provider === "discord") return next();
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cerberus • Admin Login</title>${sharedStyle}</head><body><main class="wrap"><section class="card"><h1>Admin Login</h1><p><a href="/login?provider=discord">Continue with Discord</a></p><p><a href="/oauth/solaris-id/login">Continue with Solaris ID</a></p></section></main></body></html>`);
+  });
   const issueSession = registerAuth(app, { publicUrl: config.dashboard.publicUrl, clientId: config.discord.clientId, trustProxy: config.dashboard.trustProxy }, authStore, async (code, callback) => {
     const token = await discordToken(code, callback);
     const user = await discordGet<{id:string;username:string}>("/users/@me", token.access_token);
@@ -452,7 +457,7 @@ export function startDashboard(client: Client): void {
   registerSuggestionRoutes(app,client,requireGuildAdmin);
   registerPollRoutes(app,client,requireGuildAdmin,req=>session(req)!.userId);
   registerLiveNotificationRoutes(app,client,requireGuildAdmin);
-  app.get("/", (req,res) => { if (!session(req)) { res.type("html").send(solarisIdEnabled() ? landingPage.replace('</header>', '<a class="login" href="/oauth/solaris-id/login">Continue with Solaris ID</a></header>') : landingPage); return; } res.redirect("/dashboard"); });
+  app.get("/", (req,res) => { if (!session(req)) { res.type("html").send(landingPage); return; } res.redirect("/dashboard"); });
   app.get("/dashboard/select-server", (req,res) => { if (!session(req)) return res.redirect("/login"); res.type("html").send(serverSelectionPage()); });
   app.get("/dashboard/overview", (req,res) => { if (!session(req)) return res.redirect("/login"); res.type("html").send(overviewPage()); });
   app.get("/dashboard/embed", (req, res) => {
