@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChannelType, ChatInputCommandInteraction, EmbedBuilder, Message, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChannelType, ChatInputCommandInteraction, EmbedBuilder, Message, ModalBuilder, ModalSubmitInteraction, OverwriteType, PermissionFlagsBits, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import { config } from "../config";
 import { DeveloperDmSettings } from "../database/models/DeveloperDmSettings";
 import { DeveloperDmThread } from "../database/models/DeveloperDmThread";
@@ -22,9 +22,9 @@ export async function handleDeveloperDm(message:Message):Promise<void>{
  if(!channel){
   const safe=message.author.username.toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,45)||"user";
   channel=await guild.channels.create({name:("dm-"+safe+"-"+message.author.id).slice(0,100),type:ChannelType.GuildText,parent:category.id,topic:"Cerberus developer DM relay for "+message.author.tag+" ("+message.author.id+")",permissionOverwrites:[
-   {id:guild.roles.everyone.id,deny:[PermissionFlagsBits.ViewChannel]},
-   {id:guild.members.me!.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]},
-   ...(config.dashboard.globalAdmins??[]).map(id=>({id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}))
+   {id:guild.roles.everyone.id,type:OverwriteType.Role,deny:[PermissionFlagsBits.ViewChannel]},
+   {id:message.client.user.id,type:OverwriteType.Member,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]},
+   ...[...new Set(config.dashboard.globalAdmins??[])].filter(id=>/^\d{17,20}$/.test(id)&&id!==message.client.user.id&&id!==guild.roles.everyone.id).map(id=>({id,type:OverwriteType.Member,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}))
   ]});
   if(thread){thread.channelId=channel.id;thread.guildId=guild.id;await thread.save();}else thread=await DeveloperDmThread.create({userId:message.author.id,channelId:channel.id,guildId:guild.id});
   await channel.send({
