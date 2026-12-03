@@ -34,14 +34,14 @@ export function registerAuth(app: express.Express, options: {
     if (id && /^[a-f0-9]{64}$/.test(id)) res.locals.dashboardSession = await store.getSession(hash(id));
     next();
   });
-  async function issueSession(req: Request, res: Response, user: Omit<DashboardSession, "expiresAt">) {
+  async function issueSession(req: Request, res: Response, user: Omit<DashboardSession, "expiresAt">, destination = "/dashboard/select-server") {
     const id = crypto.randomBytes(32).toString("hex");
     const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
     await store.put(hash(id), "session", { ...user, expiresAt }, expiresAt);
     const old = cookieValue(req, "cerberus_session");
     if (old) await store.remove(hash(old));
     res.cookie("cerberus_session", id, { ...cookie, maxAge: 8 * 60 * 60 * 1000 });
-    res.redirect("/dashboard/select-server");
+    res.redirect(destination);
   }
   app.get("/login", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -53,6 +53,10 @@ export function registerAuth(app: express.Express, options: {
     const url = new URL("https://discord.com/oauth2/authorize");
     url.search = new URLSearchParams({ client_id: options.clientId, response_type: "code", redirect_uri: callback, scope: "identify guilds", state }).toString();
     res.cookie("cerberus_oauth_state", state, { ...cookie, maxAge: 10 * 60 * 1000 });
+    const appeal = req.query.appeal;
+    if (typeof appeal === "string" && /^\d{17,20}$/.test(appeal)) {
+      res.cookie("cerberus_oauth_appeal", state + "." + appeal, { ...cookie, maxAge: 10 * 60 * 1000 });
+    }
     res.redirect(url.toString());
   });
   app.get("/oauth/callback", async (req, res) => {
@@ -60,6 +64,8 @@ export function registerAuth(app: express.Express, options: {
     const expected = cookieValue(req, "cerberus_oauth_state");
     const state = req.query.state;
     res.clearCookie("cerberus_oauth_state", cookie);
+    const [appealState, appealGuild] = (cookieValue(req, "cerberus_oauth_appeal") ?? "").split(".");
+    res.clearCookie("cerberus_oauth_appeal", cookie);
     if (!expected || !/^[a-f0-9]{64}$/.test(expected) || typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) ||
         !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(state)) || !await store.consumeState(hash(expected))) {
       return res.status(400).send("Invalid OAuth state. Start a new login from the configured dashboard URL.");
@@ -67,7 +73,7 @@ export function registerAuth(app: express.Express, options: {
     if (typeof req.query.code !== "string" || !req.query.code || req.query.error) return res.status(400).send("Discord login was cancelled or invalid. Please sign in again.");
     try {
       const user = await authenticate(req.query.code, callback);
-      await issueSession(req, res, user);
+      await issueSession(req, res, user, appealState === state && /^\d{17,20}$/.test(appealGuild ?? "") ? "/appeals/" + appealGuild : undefined);
     } catch { res.status(500).send("Discord login failed. Please sign in again."); }
   });
   app.post("/logout", async (req, res) => {

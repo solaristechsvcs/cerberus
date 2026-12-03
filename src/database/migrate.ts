@@ -1,3 +1,4 @@
+import "./models/BanAppeal";
 import { migrateSolarisLinkAccountName } from "../dashboard/solarisId";
 import { connectDatabase, sequelize } from "./index";
 import "../dashboard/authStore";
