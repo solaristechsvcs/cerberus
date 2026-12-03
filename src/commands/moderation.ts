@@ -40,11 +40,11 @@ const reply = (i: ChatInputCommandInteraction, content: string, ephemeral = fals
 
 export async function handleModerationCommand(i: ChatInputCommandInteraction): Promise<void> {
   if (!i.guild) return void await reply(i, "Server only.", true);
-  const target = i.options.getUser("user");
   const why = i.options.getString("reason") ?? "No reason provided.";
 
   switch (i.commandName) {
     case "ban": {
+      const target = i.options.getUser("user");
       if (!target || !(await canModerate(i, target.id))) return void await reply(i, "You cannot moderate that member.", true);
       const member = await i.guild.members.fetch(target.id).catch(() => null);
       if (!member?.bannable) return void await reply(i, "I cannot ban that member.", true);
@@ -64,6 +64,7 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
       return void await reply(i, `Unbanned **${ban.user.tag}**. Case #${c.id}.`);
     }
     case "kick": {
+      const target = i.options.getUser("user");
       if (!target || !(await canModerate(i, target.id))) return void await reply(i, "You cannot moderate that member.", true);
       const member = await i.guild.members.fetch(target.id).catch(() => null);
       if (!member?.kickable) return void await reply(i, "I cannot kick that member.", true);
@@ -73,6 +74,7 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
       return void await reply(i, `Kicked **${target.tag}**. Case #${c.id}.`);
     }
     case "timeout": {
+      const target = i.options.getUser("user");
       if (!target || !(await canModerate(i, target.id))) return void await reply(i, "You cannot moderate that member.", true);
       const mins = i.options.getInteger("minutes", true);
       const member = await i.guild.members.fetch(target.id).catch(() => null);
@@ -83,6 +85,7 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
       return void await reply(i, `Timed out **${target.tag}** for **${mins} minutes**. Case #${c.id}.`);
     }
     case "warn": {
+      const target = i.options.getUser("user");
       if (!target || !(await canModerate(i, target.id))) return void await reply(i, "You cannot moderate that member.", true);
       const w = await Warning.create({ guildId: i.guild.id, userId: target.id, moderatorId: i.user.id, reason: why });
       const c = await makeCase(i.guild.id, target.id, i.user.id, "WARN", why);
@@ -91,6 +94,7 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
       return void await reply(i, `Warned **${target.tag}**. Warning #${w.id}, Case #${c.id}. Total: **${count}**.`);
     }
     case "warnings": {
+      const target = i.options.getUser("user");
       if (!target) return void await reply(i, "Select a user.", true);
       const rows = await Warning.findAll({ where: { guildId: i.guild.id, userId: target.id }, order: [["createdAt", "DESC"]], limit: 10 });
       if (!rows.length) return void await reply(i, `**${target.tag}** has no warnings.`);
@@ -109,6 +113,7 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
       return void await reply(i, `Removed warning #${id}. Case #${c.id}.`);
     }
     case "modlogs": {
+      const target = i.options.getUser("user");
       if (!target) return void await reply(i, "Select a user.", true);
       const rows = await ModerationCase.findAll({ where: { guildId: i.guild.id, userId: target.id }, order: [["createdAt", "DESC"]], limit: 15 });
       if (!rows.length) return void await reply(i, `No moderation history found for **${target.tag}**.`);
