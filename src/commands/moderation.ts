@@ -1,4 +1,4 @@
-import { ChatInputCommandInteraction, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { ChatInputCommandInteraction, PermissionFlagsBits, SlashCommandBuilder, escapeMarkdown } from "discord.js";
 import { Warning } from "../database/models/Warning";
 import { ModerationCase, ModerationAction } from "../database/models/ModerationCase";
 import { GuildSettings } from "../database/models/GuildSettings";
@@ -58,10 +58,16 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
       if (!/^\d{17,20}$/.test(id)) return void await reply(i, "Enter a valid Discord user ID.", true);
       const ban = await i.guild.bans.fetch(id).catch(() => null);
       if (!ban) return void await reply(i, "That user is not banned.", true);
+      await i.deferReply();
       await i.guild.members.unban(id, why);
+      const notification = ban.user.send({
+        content: "You have been unbanned from **" + escapeMarkdown(i.guild.name) + "**.",
+        allowedMentions: { parse: [] }
+      }).then(() => true, () => false);
       const c = await makeCase(i.guild.id, id, i.user.id, "UNBAN", why);
       await logCase(i, c, ban.user.tag);
-      return void await reply(i, `Unbanned **${ban.user.tag}**. Case #${c.id}.`);
+      const delivered = await notification;
+      return void await i.editReply(`Unbanned **${ban.user.tag}**. Case #${c.id}. ${delivered ? "DM sent." : "Could not deliver the DM."}`);
     }
     case "kick": {
       const target = i.options.getUser("user");
