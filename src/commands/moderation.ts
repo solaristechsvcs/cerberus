@@ -122,8 +122,37 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
       const target = i.options.getUser("user");
       if (!target) return void await reply(i, "Select a user.", true);
       const rows = await ModerationCase.findAll({ where: { guildId: i.guild.id, userId: target.id }, order: [["createdAt", "DESC"]], limit: 15 });
-      if (!rows.length) return void await reply(i, `No moderation history found for **${target.tag}**.`);
-      return void await reply(i, `**Moderation history for ${target.tag}:**\n${rows.map(c => `#${c.id} **${c.action}** — <t:${Math.floor(c.createdAt.getTime()/1000)}:R> — <@${c.moderatorId}> — ${c.reason}`).join("\n")}`);
+      const title = "Moderation history for " + target.tag;
+      if (!rows.length) {
+        return void await i.reply({
+          embeds: [{ title, description: "No moderation history found.", color: 0x8f315c }],
+          allowedMentions: { parse: [] }
+        });
+      }
+
+      const pageSize = 5;
+      for (let offset = 0; offset < rows.length; offset += pageSize) {
+        const fields = rows.slice(offset, offset + pageSize).map(entry => {
+          const timestamp = Math.floor(entry.createdAt.getTime() / 1000);
+          const metadata = `<t:${timestamp}:f> · Moderator <@${entry.moderatorId}>`;
+          const reason = escapeMarkdown(entry.reason || "No reason provided.");
+          const limit = 1024 - metadata.length - 1;
+          return {
+            name: `Case #${entry.id} · ${entry.action}`,
+            value: metadata + "\n" + (reason.length > limit ? reason.slice(0, limit - 1) + "…" : reason)
+          };
+        });
+        const message = {
+          embeds: [{
+            title, fields, color: 0x8f315c,
+            footer: { text: `Cases ${offset + 1}–${offset + fields.length} of ${rows.length} shown` }
+          }],
+          allowedMentions: { parse: [] }
+        } satisfies import("discord.js").InteractionReplyOptions;
+        if (offset === 0) await i.reply(message);
+        else await i.followUp(message);
+      }
+      return;
     }
     case "modlog": {
       const channel = i.options.getChannel("channel", true);
