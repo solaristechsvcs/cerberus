@@ -1,6 +1,7 @@
+import { BanAppealSettings } from "./database/models/BanAppeal";
 import { handleEmbedCommand } from "./commands/embed";
 import { startAutoLockdownRecovery } from "./services/autoRaidLockdown";
-import { Client, Events, GatewayIntentBits, Partials, REST, Routes } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials, REST, Routes, escapeMarkdown } from "discord.js";
 import { config } from "./config";
 import { commandData } from "./commandData";
 import { connectDatabase } from "./database";
@@ -57,7 +58,7 @@ let liveNotifications:ReturnType<typeof startLiveNotifications>|undefined;
 let pollExpiry:ReturnType<typeof startPollExpiry>|undefined;
 let autoLockdownRecovery:NodeJS.Timeout|undefined;
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildInvites, GatewayIntentBits.GuildWebhooks, GatewayIntentBits.GuildScheduledEvents, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.DirectMessages], partials: [Partials.Channel] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildInvites, GatewayIntentBits.GuildWebhooks, GatewayIntentBits.GuildScheduledEvents, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.DirectMessages], partials: [Partials.Channel] });
 
 registerDiscordLogging(client);
 
@@ -96,6 +97,23 @@ client.on(Events.GuildCreate, async guild => {
     await primeInviteCache(guild).catch(()=>null);
   } catch (error) {
     console.error(`Slash command registration failed for ${guild.id}:`, error);
+  }
+});
+
+client.on(Events.GuildBanAdd, async ban => {
+  try {
+    if (ban.user.bot || !config.dashboard.enabled) return;
+    const settings = await BanAppealSettings.findByPk(ban.guild.id);
+    if (!settings?.enabled || !settings.channelId) return;
+    const appealUrl = new URL("/appeals/" + ban.guild.id, config.dashboard.publicUrl);
+    await ban.user.send({
+      content: "You were banned from **" + escapeMarkdown(ban.guild.name) + "**. If you want to appeal, sign in with the Discord account that was banned and submit this server's appeal form:\n" + appealUrl.href,
+      allowedMentions: { parse: [] }
+    }).catch(error => {
+      if (error?.code !== 50007) throw error;
+    });
+  } catch (error) {
+    console.warn("Could not send ban appeal link", { guildId: ban.guild.id, errorType: error instanceof Error ? error.name : "Unknown" });
   }
 });
 
