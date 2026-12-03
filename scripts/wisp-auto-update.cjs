@@ -34,8 +34,10 @@ function dependenciesHealthy() {
   return fs.existsSync(path.join(root, "node_modules/discord.js/src/structures/ClientUser.js"));
 }
 async function installAndBuild() {
-  console.log("[Cerberus updater] Installing dependencies from lockfile and building");
-  await command("npm", ["ci", "--include=dev"]);
+  const locked = ["npm-shrinkwrap.json", "package-lock.json"].some(file => fs.existsSync(path.join(root, file)));
+  const installMode = locked ? "ci" : "install";
+  console.log(`[Cerberus updater] Running npm ${installMode} and building`);
+  await command("npm", [installMode, "--include=dev"]);
   if (!dependenciesHealthy()) throw new Error("discord.js installation is incomplete (ClientUser.js missing)");
   await command("npm", ["run", "build"]);
 }
