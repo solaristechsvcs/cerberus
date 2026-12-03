@@ -33,7 +33,7 @@ async function makeCase(guildId: string, userId: string, moderatorId: string, ac
 
 async function logCase(i: ChatInputCommandInteraction, c: ModerationCase, tag: string) {
   await sendLog(i.guild!, "moderation", "Case #" + c.id + " • " + c.action,
-    "**User:** " + tag + " (<@" + c.userId + ">)\\n**Moderator:** <@" + c.moderatorId + ">\\n**Reason:** " + c.reason);
+    "**User:** " + tag + " (<@" + c.userId + ">)\n**Moderator:** <@" + c.moderatorId + ">\n**Reason:** " + c.reason);
 }
 
 const reply = (i: ChatInputCommandInteraction, content: string, ephemeral = false) => i.reply({ content, ephemeral });
