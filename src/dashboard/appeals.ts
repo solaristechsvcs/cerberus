@@ -30,11 +30,14 @@ export function registerAppealRoutes(app: Express, client: Client, admin: Reques
       channelId: settings?.channelId ?? "",
       instructions: settings?.instructions ?? "",
       questions: settings?.questions ?? defaultQuestions,
-      channels: [...channels.values()].flatMap(channel => {
-        if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) return [];
-        return isReviewChannel(channel, guild) &&
-          channel.permissionsFor(bot).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])
-          ? [{ id: channel.id, name: channel.name }] : [];
+      channels: [...channels.values()].filter(channel => channel !== null).map(channel => {
+        const supported = channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement;
+        const reason = !supported ? "Requires a text or announcement channel"
+          : !isReviewChannel(channel, guild) ? "Visible to @everyone"
+          : !channel.permissionsFor(bot).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])
+            ? "Missing Cerberus permissions" : null;
+        const name = channel.name === "___hidden___" ? "Hidden channel (" + channel.id + ")" : channel.name;
+        return { id: channel.id, name, reason };
       })
     });
   });
