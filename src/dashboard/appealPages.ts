@@ -7,8 +7,9 @@ export function appealPage(style: string, header: string, guildId: string | null
 <label>Review channel<select name="destination"></select></label>
 <p class="muted">Appeals go to a private text or announcement channel where Cerberus can view the channel, send messages, and embed links. Other channels are listed with the reason they’re unavailable.</p></section>
 <section><h2>Form</h2><label>Instructions <span class="muted">(optional)</span><textarea name="instructions" rows="4" maxlength="1600" placeholder="Tell applicants what to include"></textarea></label>
-<label>Questions<textarea name="questions" rows="5" required></textarea></label><p class="muted">Enter one question per line, up to five questions of 100 characters each.</p></section>
-<button>Save settings</button></form></div>
+<h3>Questions</h3><p class="muted" id="appeal-question-help">Add up to five questions. Each can be 100 characters.</p>
+<div id="appeal-question-editor"></div><button type="button" id="appeal-add-question" class="appeal-secondary">Add question</button></section>
+<div class="appeal-save"><button type="submit">Save settings</button></div></form></div>
 <aside class="card appeal-share"><h2>Public appeal form</h2><p id="appeal-link-help" class="muted">Enable appeals and save to get a link you can share with banned users.</p>
 <div id="appeal-share-actions" hidden><a id="appeal-link" target="_blank" rel="noopener">Open form</a><button id="appeal-copy" type="button">Copy link</button></div></aside></div>`
     : '<p>Open the appeal link shared by the server’s moderators. Contact the moderators for the link if you don’t have it.</p>';
@@ -18,7 +19,7 @@ export function appealPage(style: string, header: string, guildId: string | null
   const script = (guildId && signedIn) || header ? `<script>
 const form = document.getElementById('appeal-form');
 const feedback = document.getElementById('appeal-feedback');
-const button = form.querySelector('button');
+const button = form.querySelector('button[type="submit"]') || form.querySelector('button');
 const guildId = ${JSON.stringify(guildId)};
 async function logout() {
   const result = await fetch('/logout', {method:'POST'});
@@ -74,6 +75,41 @@ if (guildId) {
       feedback.textContent = 'Appeal link copied.';
     } catch { feedback.textContent = 'Could not copy the link. Open the form to copy its address.'; }
   });
+  const editor = document.getElementById('appeal-question-editor');
+  const addQuestion = document.getElementById('appeal-add-question');
+  function updateQuestionControls() {
+    const rows = Array.from(editor.children);
+    rows.forEach((row, index) => {
+      row.querySelector('span').textContent = 'Question ' + (index + 1);
+      const remove = row.querySelector('button');
+      remove.disabled = rows.length === 1;
+      remove.setAttribute('aria-label', 'Remove question ' + (index + 1));
+    });
+    addQuestion.disabled = rows.length >= 5;
+  }
+  function appendQuestion(value = '') {
+    const row = document.createElement('div');
+    row.className = 'appeal-question-row';
+    const label = document.createElement('label');
+    const caption = document.createElement('span');
+    const input = document.createElement('input');
+    input.name = 'questions'; input.value = value; input.maxLength = 100; input.required = true;
+    input.setAttribute('aria-describedby', 'appeal-question-help');
+    label.append(caption, input);
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'appeal-secondary'; remove.textContent = 'Remove';
+    remove.addEventListener('click', () => {
+      const next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      updateQuestionControls();
+      next?.querySelector('input').focus();
+    });
+    row.append(label, remove);
+    editor.append(row);
+    updateQuestionControls();
+    return input;
+  }
+  addQuestion.addEventListener('click', () => appendQuestion().focus());
   const path = id => '/api/guild/' + id + '/appeal-settings';
   let loadCount = 0;
   async function loadSettings() {
@@ -104,7 +140,8 @@ if (guildId) {
       for (const group of [available, unavailable]) if (group.children.length) destination.append(group);
       destination.value = data.channelId;
       form.elements.instructions.value = data.instructions;
-      form.elements.questions.value = data.questions.join('\\n');
+      editor.replaceChildren();
+      for (const question of data.questions.length ? data.questions : ['']) appendQuestion(question);
       link.href = '/appeals/' + id;
       showShare(data.enabled);
       form.hidden = false;
@@ -127,7 +164,7 @@ if (guildId) {
     try {
       await request(path(id), 'PUT', {
         enabled, channelId: form.elements.destination.value, instructions: form.elements.instructions.value,
-        questions: form.elements.questions.value.split('\\n').map(value => value.trim()).filter(Boolean)
+        questions: new FormData(form).getAll('questions').map(value => value.trim()).filter(Boolean)
       });
       showShare(enabled);
       feedback.textContent = 'Settings saved.';
@@ -144,5 +181,8 @@ if (guildId) {
 }
 </script>` : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Cerberus</title>${style}<style>[hidden]{display:none!important}#appeal-form textarea{width:100%;max-width:42rem;box-sizing:border-box}
-.appeal-admin{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px;align-items:start}.appeal-settings label{display:block;margin-block:10px}.appeal-settings select,.appeal-settings textarea{display:block;width:100%;max-width:100%;margin-top:6px}.appeal-settings textarea{resize:vertical}.appeal-settings section{margin-block:18px}.appeal-settings h2,.appeal-share h2{font-size:1.05rem}.appeal-toggle input{width:auto}.appeal-share a{color:#f0b4df;text-decoration:underline}.appeal-share button{margin-left:10px}@media(max-width:800px){.appeal-admin{grid-template-columns:minmax(0,1fr)}}</style></head><body>${header}<main class="wrap"><h1>${title}</h1>${content}<p id="appeal-feedback" role="status"></p></main>${script}</body></html>`;
+.appeal-admin{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px;align-items:start}.appeal-settings label{display:block;margin-block:10px}.appeal-settings select,.appeal-settings textarea{display:block;width:100%;max-width:100%;margin-top:6px}.appeal-settings textarea{resize:vertical}.appeal-settings section{margin-block:18px}.appeal-settings h2,.appeal-share h2{font-size:1.05rem}.appeal-toggle input{width:auto}.appeal-share a{color:#f0b4df;text-decoration:underline}.appeal-share button{margin-left:10px}@media(max-width:800px){.appeal-admin{grid-template-columns:minmax(0,1fr)}}
+.appeal-workspace{max-width:1130px}.appeal-public{max-width:720px;margin-inline:auto}.appeal-heading{margin-block:8px 22px}.appeal-heading h1{margin-bottom:6px}.appeal-heading p{margin:0}.appeal-admin .card,.appeal-public-form{min-width:0;padding:clamp(16px,3vw,26px);border:1px solid #51354f;border-radius:14px;background:#211421}.appeal-settings section{border-top:1px solid #51354f;padding-top:18px}.appeal-workspace :is(input:not([type=checkbox]),select,textarea){box-sizing:border-box;width:100%;min-height:42px;color:#f7eef5;background:#160d17;border:1px solid #60425d;border-radius:8px;padding:9px 12px}.appeal-workspace textarea{display:block;margin-top:7px;resize:vertical}.appeal-workspace :focus-visible{outline:2px solid #e4a6d6;outline-offset:3px}.appeal-question-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin-bottom:10px}.appeal-question-row label{margin:0}.appeal-question-row input{display:block;margin-top:6px}.appeal-secondary{background:#392539;color:#f7eef5}.appeal-workspace button:disabled{opacity:.5}.appeal-save{padding-top:15px;border-top:1px solid #51354f}.appeal-public-form a{color:#f0b4df;text-decoration:underline}.appeal-public-form a[href^="/login"]{display:inline-block;padding:10px 14px;border:1px solid #895a83;border-radius:8px}.appeal-public-form p:first-child{margin-top:0}#appeal-feedback:empty{display:none}#appeal-feedback{padding:10px 14px;border-radius:8px;background:#352138;overflow-wrap:anywhere}
+@media(max-width:460px){.appeal-question-row{grid-template-columns:minmax(0,1fr)}.appeal-question-row button{justify-self:start}.appeal-save button{width:100%}}
+</style></head><body>${header}<main class="wrap appeal-workspace${header ? "" : " appeal-public"}"><header class="appeal-heading"><h1>${title}</h1>${header ? '<p class="muted">Configure what applicants are asked and where their appeals go.</p>' : ""}</header><p id="appeal-feedback" role="status" aria-live="polite"></p>${header ? content : `<section class="card appeal-public-form">${content}</section>`}</main>${script}</body></html>`;
 }
